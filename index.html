@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesli Köprü Pro - Canlı Altyazı, Seslendirme ve PDF Kayıt</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    /* Yazdırma ve PDF Çıktısı İçin Özel Stil */
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        color: black !important;
+        padding: 20px;
+      }
+    }
+    /* Kaydırma çubuğu iyileştirmesi */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col font-sans select-none sm:select-auto">
+
+  <!-- Üst Kontrol Çubuğu -->
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-xl z-10">
+    <div class="flex items-center gap-3">
+      <div id="statusDot" class="w-3.5 h-3.5 rounded-full bg-rose-500 shadow-sm"></div>
+      <div>
+        <h1 class="font-bold text-base sm:text-lg leading-tight text-white flex items-center gap-2">
+          Sesli Köprü
+          <span class="text-[10px] uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full">Pro</span>
+        </h1>
+        <p id="statusText" class="text-xs text-slate-400">Dinleme kapalı</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <!-- Mikrofon Başlat / Durdur -->
+      <button id="toggleMicBtn" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-3.5 py-2 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-2 transition shadow-md">
+        <i class="fa-solid fa-microphone"></i>
+        <span>Dinlemeyi Başlat</span>
+      </button>
+
+      <!-- Görüşmeyi Arşive Kaydet -->
+      <button id="saveSessionBtn" title="Görüşmeyi Kaydet" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-floppy-disk text-sky-400"></i>
+        <span class="hidden md:inline">Kaydet</span>
+      </button>
+
+      <!-- Geçmiş Kayıtlar -->
+      <button id="historyBtn" title="Kayıtlı Görüşmeler" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 transition relative">
+        <i class="fa-solid fa-clock-rotate-left text-amber-400"></i>
+        <span class="hidden md:inline">Geçmiş</span>
+        <span id="historyBadge" class="hidden absolute -top-1.5 -right-1.5 bg-amber-500 text-slate-950 font-bold text-[10px] w-4 h-4 rounded-full flex items-center justify-center">0</span>
+      </button>
+
+      <!-- PDF Dışa Aktar -->
+      <button id="exportPdfBtn" title="PDF Olarak İndir / Yazdır" class="bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-200 px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-file-pdf text-rose-400"></i>
+        <span class="hidden sm:inline">PDF</span>
+      </button>
+
+      <!-- Ses Ayarları -->
+      <button id="settingsBtn" title="Ses ve Hız Ayarları" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm transition">
+        <i class="fa-solid fa-sliders"></i>
+      </button>
+
+      <!-- Temizle -->
+      <button id="clearBtn" title="Yeni Görüşme Başlat" class="bg-slate-800 hover:bg-rose-900/50 border border-slate-700 text-slate-300 hover:text-rose-200 px-3 py-2 rounded-xl text-xs sm:text-sm transition">
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ses Ayarları Paneli (Açılır/Kapanır) -->
+  <div id="settingsPanel" class="hidden bg-slate-900 border-b border-slate-800 px-4 py-3 text-xs">
+    <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <label for="voiceSelect" class="text-slate-400 whitespace-nowrap"><i class="fa-solid fa-volume-high mr-1"></i>Ses Motoru:</label>
+        <select id="voiceSelect" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 w-full sm:w-64 focus:outline-none focus:border-indigo-500"></select>
+      </div>
+      <div class="flex items-center gap-3 w-full sm:w-auto">
+        <label for="rateRange" class="text-slate-400 whitespace-nowrap">Okuma Hızı: <span id="rateValue" class="text-indigo-400 font-bold">0.95x</span></label>
+        <input id="rateRange" type="range" min="0.6" max="1.4" step="0.05" value="0.95" class="accent-indigo-500 w-32" />
+        <button onclick="testVoice()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-2.5 py-1 rounded-lg text-slate-200">
+          Sesi Test Et
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kullanım Bilgi Bandı -->
+  <div class="bg-amber-950/50 border-b border-amber-800/40 px-4 py-1.5 text-xs text-amber-200/90 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <i class="fa-solid fa-circle-info text-amber-400"></i>
+      <span>Telefon aramasını <strong>hoparlöre</strong> alın. Yazdığınız her mesaj karşı tarafa <strong>sesli</strong> okunur.</span>
+    </div>
+    <span id="msgCountLabel" class="text-[11px] text-slate-400 hidden sm:inline">0 mesaj</span>
+  </div>
+
+  <!-- Canlı Konuşma Akışı -->
+  <main id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 max-w-4xl w-full mx-auto">
+    <div id="emptyState" class="h-full flex flex-col items-center justify-center text-center text-slate-500 p-6">
+      <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-3 text-2xl text-indigo-400">
+        <i class="fa-solid fa-ear-listen"></i>
+      </div>
+      <p class="text-sm font-medium text-slate-300">Görüşme Başlamaya Hazır</p>
+      <p class="text-xs text-slate-500 max-w-sm mt-1">
+        Karşı tarafı duymak için <strong>Dinlemeyi Başlat</strong>'a basın. Cevap vermek için aşağıya yazıp <strong>Seslendir</strong>'e dokunun.
+      </p>
+    </div>
+  </main>
+
+  <!-- Canlı Geçici Altyazı -->
+  <div id="interimBox" class="hidden max-w-4xl w-full mx-auto px-4 pb-2">
+    <div class="px-4 py-2 rounded-xl bg-slate-900/90 border border-emerald-500/30 text-emerald-200 text-sm flex items-center gap-2">
+      <i class="fa-solid fa-wave-square animate-pulse text-emerald-400"></i>
+      <span id="interimText" class="italic"></span>
+    </div>
+  </div>
+
+  <!-- Hızlı Yanıt Şablonları -->
+  <div class="bg-slate-900/90 border-t border-slate-800">
+    <div class="max-w-4xl mx-auto px-4 py-2 flex gap-2 overflow-x-auto whitespace-nowrap">
+      <button onclick="sendQuickReply('Merhaba, ben işitme ve konuşma engelliyim. Yazdıklarım size telefon üzerinden sesli olarak okunuyor. Lütfen tane tane konuşun.')" class="bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-200 px-3 py-1.5 rounded-full text-xs font-medium transition flex items-center gap-1.5">
+        <span>👋</span> Tanıtım Mesajı
+      </button>
+      <button onclick="sendQuickReply('Evet, söylediklerinizi anladım.')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-full text-xs transition">
+        ✅ Evet, anladım
+      </button>
+      <button onclick="sendQuickReply('Hayır.')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-full text-xs transition">
+        ❌ Hayır
+      </button>
+      <button onclick="sendQuickReply('Bir saniye bekleyin, cevabımı yazıyorum.')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-full text-xs transition">
+        ⏳ Bekleyin, yazıyorum
+      </button>
+      <button onclick="sendQuickReply('Son söylediğinizi tam anlayamadım, tekrar eder misiniz?')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-full text-xs transition">
+        🔁 Tekrar eder misiniz?
+      </button>
+      <button onclick="sendQuickReply('Teşekkür ederim, iyi günler.')" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-full text-xs transition">
+        🙏 Teşekkürler
+      </button>
+    </div>
+  </div>
+
+  <!-- Mesaj Yazma ve Karşı Tarafa Seslendirme Alanı -->
+  <footer class="bg-slate-900 p-3 border-t border-slate-800">
+    <div class="max-w-4xl mx-auto flex gap-2">
+      <input id="messageInput" type="text" autocomplete="off" placeholder="Karşı tarafa sesli okutmak istediğiniz mesajı yazın..." 
+        class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm sm:text-base text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition" />
+      <button id="sendBtn" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white px-5 py-3 rounded-xl font-semibold text-sm flex items-center gap-2 transition shadow-lg">
+        <i class="fa-solid fa-volume-high"></i>
+        <span>Seslendir</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Kayıtlı Görüşmeler Modalı -->
+  <div id="historyModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full max-h-[80vh] flex flex-col shadow-2xl">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-bold text-base text-white flex items-center gap-2">
+          <i class="fa-solid fa-folder-open text-amber-400"></i> Kayıtlı Görüşmeler
+        </h2>
+        <button onclick="closeHistoryModal()" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div id="historyList" class="p-4 overflow-y-auto space-y-2.5 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- PDF Yazdırma İçin Gizli Şablon Alanı -->
+  <div id="printArea" class="hidden"></div>
+
+  <script>
+    // --- TEMEL DEĞİŞKENLER VE DURUM ---
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const synth = window.speechSynthesis;
+
+    const STORAGE_CURRENT_KEY = 'sesli_kopru_aktif_gorusme_v1';
+    const STORAGE_ARCHIVE_KEY = 'sesli_kopru_arsiv_v1';
+
+    let messages = []; // { id, sender: 'caller' | 'user', text, timestamp, dateStr }
+    let recognition = null;
+    let isListening = false;
+    let isSpeaking = false;
+    let voices = [];
+
+    // DOM Elemanları
+    const toggleMicBtn = document.getElementById('toggleMicBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const chatContainer = document.getElementById('chatContainer');
+    const emptyState = document.getElementById('emptyState');
+    const interimBox = document.getElementById('interimBox');
+    const interimText = document.getElementById('interimText');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const saveSessionBtn = document.getElementById('saveSessionBtn');
+    const historyBtn = document.getElementById('historyBtn');
+    const historyBadge = document.getElementById('historyBadge');
+    const historyModal = document.getElementById('historyModal');
+    const historyList = document.getElementById('historyList');
+    const exportPdfBtn = document.getElementById('exportPdfBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsPanel = document.getElementById('settingsPanel');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const rateRange = document.getElementById('rateRange');
+    const rateValue = document.getElementById('rateValue');
+    const msgCountLabel = document.getElementById('msgCountLabel');
+
+    // --- SES MOTORU (TTS) YÜKLEME ---
+    function loadVoices() {
+      voices = synth.getVoices();
+      voiceSelect.innerHTML = '';
+      
+      // Önce Türkçe sesleri en üste al
+      const trVoices = voices.filter(v => v.lang.toLowerCase().includes('tr'));
+      const otherVoices = voices.filter(v => !v.lang.toLowerCase().includes('tr'));
+      const sortedVoices = [...trVoices, ...otherVoices];
+
+      if (sortedVoices.length === 0) {
+        const opt = document.createElement('option');
+        opt.textContent = 'Varsayılan Sistem Sesi (tr-TR)';
+        voiceSelect.appendChild(opt);
+        return;
+      }
+
+      sortedVoices.forEach((voice) => {
+        const opt = document.createElement('option');
+        opt.value = voice.name;
+        opt.textContent = `${voice.name} (${voice.lang})`;
+        if (voice.lang.toLowerCase().includes('tr')) {
+          opt.selected = true;
+        }
+        voiceSelect.appendChild(opt);
+      });
+    }
+
+    loadVoices();
+    if (speechSynthesis.onvoiceschanged !== undefined) {
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    rateRange.addEventListener('input', () => {
+      rateValue.textContent = `${rateRange.value}x`;
+    });
+
+    settingsBtn.addEventListener('click', () => {
+      settingsPanel.classList.toggle('hidden');
+    });
+
+    function testVoice() {
+      speakText("Merhaba, bu bir ses testidir. Yazdıklarınız karşı tarafa bu sesle okunacaktır.", false);
+    }
+
+    // --- KONUŞMA TANIMA (STT) ---
+    if (!SpeechRecognition) {
+      statusText.textContent = "Tarayıcı ses tanımayı desteklemiyor (Chrome kullanın)";
+    } else {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'tr-TR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        statusDot.className = "w-3.5 h-3.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]";
+        statusText.textContent = "Karşı taraf dinleniyor...";
+      };
+
+      recognition.onresult = (event) => {
+        if (isSpeaking) return; // Kendi okuduğumuz sesi tekrar dinleme (Yankı engelleme)
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            addMessage(transcript.trim(), 'caller');
+            interimBox.classList.add('hidden');
+          } else {
+            interim += transcript;
+          }
+        }
+        if (interim) {
+          interimBox.classList.remove('hidden');
+          interimText.textContent = interim + "...";
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed') {
+          alert("Mikrofon izni reddedildi. Lütfen tarayıcı ayarlarından mikrofon izni verin.");
+          stopListeningUI();
+        }
+      };
+
+      recognition.onend = () => {
+        if (isListening && !isSpeaking) {
+          try { recognition.start(); } catch (e) {}
+        } else if (!isListening) {
+          stopListeningUI();
+        }
+      };
+    }
+
+    function stopListeningUI() {
+      isListening = false;
+      statusDot.className = "w-3.5 h-3.5 rounded-full bg-rose-500";
+      statusText.textContent = "Dinleme kapalı";
+      toggleMicBtn.innerHTML = '<i class="fa-solid fa-microphone"></i><span>Dinlemeyi Başlat</span>';
+      toggleMicBtn.classList.replace('bg-rose-600', 'bg-emerald-600');
+      toggleMicBtn.classList.replace('hover:bg-rose-500', 'hover:bg-emerald-500');
+    }
+
+    toggleMicBtn.addEventListener('click', () => {
+      if (!recognition) return;
+      if (!isListening) {
+        isListening = true;
+        try { recognition.start(); } catch (e) {}
+        toggleMicBtn.innerHTML = '<i class="fa-solid fa-stop"></i><span>Durdur</span>';
+        toggleMicBtn.classList.replace('bg-emerald-600', 'bg-rose-600');
+        toggleMicBtn.classList.replace('hover:bg-emerald-500', 'hover:bg-rose-500');
+      } else {
+        isListening = false;
+        recognition.stop();
+        interimBox.classList.add('hidden');
+        stopListeningUI();
+      }
+    });
+
+    // --- KARŞI TARAFA SESLENDİRME (TTS) ---
+    function speakText(text, saveToChat = true) {
+      const cleanText = text.trim();
+      if (!cleanText) return;
+
+      synth.cancel();
+
+      // Yankı olmaması için mikrofonu geçici durdur
+      isSpeaking = true;
+      if (isListening && recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+
+      statusDot.className = "w-3.5 h-3.5 rounded-full bg-indigo-400 animate-ping";
+      statusText.textContent = "Karşı tarafa seslendiriliyor...";
+
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.lang = 'tr-TR';
+      utterance.rate = parseFloat(rateRange.value) || 0.95;
+
+      const selectedVoice = voices.find(v => v.name === voiceSelect.value);
+      if (selectedVoice) {
+        utterance.voice = selectedVoice;
+      }
+
+      utterance.onend = () => {
+        isSpeaking = false;
+        if (isListening && recognition) {
+          try { recognition.start(); } catch (e) {}
+        } else {
+          statusDot.className = "w-3.5 h-3.5 rounded-full bg-rose-500";
+          statusText.textContent = "Dinleme kapalı";
+        }
+      };
+
+      utterance.onerror = () => {
+        isSpeaking = false;
+        if (isListening && recognition) {
+          try { recognition.start(); } catch (e) {}
+        }
+      };
+
+      if (saveToChat) {
+        addMessage(cleanText, 'user');
+      }
+      synth.speak(utterance);
+    }
+
+    function sendQuickReply(text) {
+      speakText(text, true);
+    }
+
+    function handleUserSend() {
+      const text = messageInput.value;
+      if (!text.trim()) return;
+      speakText(text, true);
+      messageInput.value = '';
+      messageInput.focus();
+    }
+
+    sendBtn.addEventListener('click', handleUserSend);
+    messageInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') handleUserSend();
+    });
+
+    // --- MESAJ YÖNETİMİ VE LOCALSTORAGE ---
+    function addMessage(text, sender) {
+      if (!text) return;
+      const now = new Date();
+      const msgObj = {
+        id: Date.now() + Math.random(),
+        sender, // 'caller' veya 'user'
+        text,
+        timestamp: now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        dateStr: now.toLocaleDateString('tr-TR')
+      };
+
+      messages.push(msgObj);
+      saveCurrentSession();
+      renderChat();
+    }
+
+    function renderChat() {
+      msgCountLabel.textContent = `${messages.length} mesaj`;
+
+      if (messages.length === 0) {
+        chatContainer.innerHTML = '';
+        chatContainer.appendChild(emptyState);
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      chatContainer.innerHTML = '';
+      messages.forEach(msg => {
+        const wrapper = document.createElement('div');
+        if (msg.sender === 'caller') {
+          wrapper.className = "flex flex-col items-start max-w-[88%] sm:max-w-[78%]";
+          wrapper.innerHTML = `
+            <span class="text-[11px] text-slate-400 mb-1 ml-1 flex items-center gap-1.5">
+              <i class="fa-solid fa-phone-volume text-emerald-400 text-[10px]"></i> Karşı Taraf • ${msg.timestamp}
+            </span>
+            <div class="bg-slate-900 border border-slate-800 text-slate-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm sm:text-base leading-relaxed shadow">
+              ${escapeHtml(msg.text)}
+            </div>
+          `;
+        } else {
+          wrapper.className = "flex flex-col items-end ml-auto max-w-[88%] sm:max-w-[78%]";
+          wrapper.innerHTML = `
+            <div class="flex items-center gap-2 mb-1 mr-1">
+              <button onclick="speakText('${escapeAttr(msg.text)}', false)" title="Tekrar Seslendir" class="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
+                <i class="fa-solid fa-rotate-right"></i> Tekrar Oku
+              </button>
+              <span class="text-[11px] text-slate-400">Siz (Seslendirildi) • ${msg.timestamp}</span>
+            </div>
+            <div class="bg-indigo-600 text-white px-4 py-3 rounded-2xl rounded-tr-sm text-sm sm:text-base leading-relaxed shadow-md">
+              ${escapeHtml(msg.text)}
+            </div>
+          `;
+        }
+        chatContainer.appendChild(wrapper);
+      });
+
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function saveCurrentSession() {
+      localStorage.setItem(STORAGE_CURRENT_KEY, JSON.stringify(messages));
+    }
+
+    function loadCurrentSession() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_CURRENT_KEY));
+        if (Array.isArray(saved)) {
+          messages = saved;
+          renderChat();
+        }
+      } catch (e) {}
+    }
+
+    // --- ARŞİVE KAYDETME VE GEÇMİŞ YÖNETİMİ ---
+    function getArchive() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_ARCHIVE_KEY)) || [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function updateArchiveBadge() {
+      const archive = getArchive();
+      if (archive.length > 0) {
+        historyBadge.textContent = archive.length;
+        historyBadge.classList.remove('hidden');
+      } else {
+        historyBadge.classList.add('hidden');
+      }
+    }
+
+    saveSessionBtn.addEventListener('click', () => {
+      if (messages.length === 0) {
+        alert("Kaydedilecek bir konuşma henüz bulunmuyor.");
+        return;
+      }
+      const defaultTitle = `Görüşme - ${new Date().toLocaleDateString('tr-TR')} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+      const title = prompt("Bu görüşme kaydına bir isim verin:", defaultTitle);
+      if (title === null) return;
+
+      const archive = getArchive();
+      archive.unshift({
+        id: Date.now(),
+        title: title.trim() || defaultTitle,
+        createdAt: new Date().toLocaleString('tr-TR'),
+        messages: [...messages]
+      });
+
+      localStorage.setItem(STORAGE_ARCHIVE_KEY, JSON.stringify(archive));
+      updateArchiveBadge();
+      alert("Görüşme başarıyla geçmiş kayıtlarına eklendi.");
+    });
+
+    historyBtn.addEventListener('click', () => {
+      renderHistoryList();
+      historyModal.classList.remove('hidden');
+    });
+
+    function closeHistoryModal() {
+      historyModal.classList.add('hidden');
+    }
+
+    function renderHistoryList() {
+      const archive = getArchive();
+      if (archive.length === 0) {
+        historyList.innerHTML = `<p class="text-center text-slate-500 text-sm py-8">Henüz kaydedilmiş bir görüşme yok.</p>`;
+        return;
+      }
+
+      historyList.innerHTML = archive.map(item => `
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-semibold text-sm text-white truncate">${escapeHtml(item.title)}</h3>
+            <p class="text-xs text-slate-400 mt-0.5">${item.createdAt} • ${item.messages.length} mesaj</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="loadArchivedSession(${item.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1.5 rounded-lg text-xs font-medium">
+              Aç
+            </button>
+            <button onclick="exportSessionToPDF(${item.id})" title="PDF İndir" class="bg-slate-700 hover:bg-slate-600 text-rose-300 px-2.5 py-1.5 rounded-lg text-xs">
+              <i class="fa-solid fa-file-pdf"></i>
+            </button>
+            <button onclick="deleteArchivedSession(${item.id})" title="Sil" class="bg-slate-700 hover:bg-rose-900/60 text-slate-300 px-2.5 py-1.5 rounded-lg text-xs">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function loadArchivedSession(id) {
+      const archive = getArchive();
+      const found = archive.find(item => item.id === id);
+      if (!found) return;
+      messages = [...found.messages];
+      saveCurrentSession();
+      renderChat();
+      closeHistoryModal();
+    }
+
+    function deleteArchivedSession(id) {
+      if (!confirm("Bu görüşme kaydını silmek istediğinize emin misiniz?")) return;
+      const archive = getArchive().filter(item => item.id !== id);
+      localStorage.setItem(STORAGE_ARCHIVE_KEY, JSON.stringify(archive));
+      updateArchiveBadge();
+      renderHistoryList();
+    }
+
+    clearBtn.addEventListener('click', () => {
+      if (messages.length === 0) return;
+      if (confirm("Ekrandaki mevcut görüşme temizlensin mi? (Önce kaydetmek isterseniz İptal'e basıp Kaydet butonunu kullanın.)")) {
+        messages = [];
+        saveCurrentSession();
+        renderChat();
+      }
+    });
+
+    // --- PDF DIŞA AKTARMA (TÜRKÇE KARAKTER TAM UYUMLU) ---
+    exportPdfBtn.addEventListener('click', () => {
+      if (messages.length === 0) {
+        alert("PDF oluşturmak için ekranda en az bir mesaj olmalıdır.");
+        return;
+      }
+      generatePDFDocument("Aktif Telefon Görüşmesi Dökümü", messages);
+    });
+
+    function exportSessionToPDF(id) {
+      const archive = getArchive();
+      const found = archive.find(item => item.id === id);
+      if (!found) return;
+      generatePDFDocument(found.title, found.messages);
+    }
+
+    function generatePDFDocument(title, msgList) {
+      const nowStr = new Date().toLocaleString('tr-TR');
+      const printArea = document.getElementById('printArea');
+
+      const rowsHtml = msgList.map(m => {
+        const isCaller = m.sender === 'caller';
+        return `
+          <div style="margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; border: 1px solid ${isCaller ? '#cbd5e1' : '#c7d2fe'}; background-color: ${isCaller ? '#f8fafc' : '#eef2ff'};">
+            <div style="font-size: 11px; font-weight: bold; color: ${isCaller ? '#334155' : '#3730a3'}; margin-bottom: 4px;">
+              ${isCaller ? 'KARŞI TARAF (Sesten Yazıya)' : 'KULLANICI (Yazıdan Sese)'} — ${m.dateStr || ''} ${m.timestamp}
+            </div>
+            <div style="font-size: 14px; color: #0f172a; line-height: 1.5;">
+              ${escapeHtml(m.text)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      printArea.innerHTML = `
+        <div style="font-family: Arial, sans-serif; max-width: 750px; margin: 0 auto;">
+          <div style="border-bottom: 2px solid #1e293b; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end;">
+            <div>
+              <h1 style="margin: 0; font-size: 20px; color: #0f172a;">${escapeHtml(title)}</h1>
+              <p style="margin: 4px 0 0 0; font-size: 12px; color: #475569;">Sesli Köprü — Erişilebilir İletişim Kayıt Raporu</p>
+            </div>
+            <div style="text-align: right; font-size: 11px; color: #64748b;">
+              <div>Oluşturulma: ${nowStr}</div>
+              <div>Toplam Mesaj: ${msgList.length}</div>
+            </div>
+          </div>
+          <div>${rowsHtml}</div>
+        </div>
+      `;
+
+      printArea.classList.remove('hidden');
+      const originalTitle = document.title;
+      document.title = title.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ _-]/g, '');
+      window.print();
+      document.title = originalTitle;
+      printArea.classList.add('hidden');
+    }
+
+    // --- GÜVENLİK YARDIMCILARI ---
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function escapeAttr(str) {
+      return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // Başlangıç Yüklemesi
+    loadCurrentSession();
+    updateArchiveBadge();
+  </script>
+</body>
+</html>
